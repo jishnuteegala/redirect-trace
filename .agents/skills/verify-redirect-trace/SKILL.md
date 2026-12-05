@@ -55,6 +55,7 @@ The fixture menu (all paths on `FIXTURE_BASE`):
 | --- | --- |
 | `/r/<n>` | 302 to `/r/<n-1>`; `/r/0` lands on `/end`. `/r/2` yields 3 redirects then 200. |
 | `/end` | 200 `ok` (terminal). Any unmatched path also returns 200. |
+| `/terminal-error` | 500 terminal response (terminal-error-status flag). |
 | `/loop` | 302 to itself (loop detection). |
 | `/no-location` | 302 with no `Location` (malformed redirect, exit 3). |
 | `/bad-location` | 302 with `Location: ht!tp://bad` (invalid target, exit 3). |
