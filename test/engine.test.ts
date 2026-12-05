@@ -491,6 +491,16 @@ describe("redirect engine", () => {
     expect(result.stdout).toContain("http://***@");
   });
 
+  it("does not treat an at-sign in a malformed query as a credential separator", async () => {
+    const base = await serve((_request, response) =>
+      response.writeHead(302, { location: "http://[bad?next=secret@example.test" }).end(),
+    );
+    const result = await runCli(base, "--format", "json");
+    expect(result.code).toBe(3);
+    expect(result.stdout).not.toContain("secret@example.test");
+    expect(result.stdout).toContain("?***");
+  });
+
   it("escapes terminal control characters in invalid batch rows", async () => {
     const directory = await mkdtemp(join(tmpdir(), "redirect-trace-"));
     const input = join(directory, "map.txt");
