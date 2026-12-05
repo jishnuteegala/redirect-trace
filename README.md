@@ -4,7 +4,7 @@
 
 `curl -IL` shows headers, but it does not explain which redirect dropped a query parameter, changed origin, or introduced a risk. `redirect-trace` is a local CLI for the searches people actually make: "compare redirect query params" and "why did my OAuth redirect drop the code param". It follows one HTTP(S) chain, explains each hop, and provides a CI-safe verdict without sending your URL to a hosted viewer.
 
-It traces redirects with safe HEAD-then-GET requests, preserves duplicate query keys and value order, percent-decodes keys and values, and treats `+` as a literal plus (`%20` is a space). It flags loops, HTTPS-to-HTTP downgrades, origin changes, method-semantic transitions, and terminal error responses.
+It traces redirects with safe HEAD-then-GET requests, preserves duplicate query keys and value order, percent-decodes keys and values, and treats `+` as a literal plus (`%20` is a space). It flags loops, HTTPS-to-HTTP downgrades, origin changes, method-semantic transitions, private-address redirect blocks, and terminal error responses.
 
 ## Install and run
 
@@ -46,7 +46,7 @@ node --input-type=module -e 'import { readFileSync } from "node:fs"; const trace
 | `0` | Clean: the chain reached a terminal response with no flags. |
 | `1` | Flagged: the chain resolved, but one or more risks were found, including a terminal 4xx or 5xx response. |
 | `2` | Usage or environment failure: arguments or the URL are invalid, Node is unsupported, or the CLI could not start. |
-| `3` | Transport/request failure: timeout, connection error, the engine hop limit, or a malformed redirect response (missing or invalid `Location`). |
+| `3` | Transport/request failure: timeout, connection error, the engine hop limit, a blocked private-address redirect, or a malformed redirect response (missing or invalid `Location`). |
 | `4` | Assertion failure: a supplied chain-shape expectation did not match. |
 
 On a mid-chain transport failure, redirect-trace still renders the partial trace and marks the failed hop.
@@ -83,10 +83,12 @@ Batch terminal output streams one result line as each row completes, followed by
 
 ## Secrets and determinism
 
-Query values are masked by default when their case-insensitive key is one of:
+Query and fragment values are masked by default when their case-insensitive key is one of:
 
-`token`, `access_token`, `refresh_token`, `code`, `secret`, `client_secret`, `key`, `api_key`, `password`, `pwd`, `sig`, `signature`, `auth`, `session`, `sid`.
+`token`, `access_token`, `refresh_token`, `code`, `secret`, `client_secret`, `key`, `api_key`, `password`, `pwd`, `sig`, `signature`, `auth`, `session`, `sid`, `id_token`, `jwt`, `apikey`, `x-api-key`, `assertion`.
 
+URL userinfo is removed from rendered output unless `--show-secrets` is passed.
+Unparsable input rows and `Location` values have control characters escaped, credentials masked, and query or fragment content replaced by `***`.
 Pass `--show-secrets` only when raw values are safe to display or store.
 
 Markdown and JSON are deterministic for the same captured trace: they omit timing by default and use stable rendering. Remote servers can still return different redirects between requests. `--include-timing` adds per-hop timing to Markdown and JSON and intentionally breaks byte-identical output; terminal output always shows live timing.
@@ -103,6 +105,7 @@ Markdown and JSON are deterministic for the same captured trace: they omit timin
 | `port-change` | Port changes between hops. |
 | `method-semantic-transition` | The selected initial method has notable redirect semantics for this status. |
 | `terminal-error-status` | The terminal response is 4xx or 5xx. |
+| `private-address-blocked` | A redirect target resolved to a loopback, private, link-local, or unspecified address and was not followed. |
 
 Flags are observations for review, not assertions that a redirect is wrong.
 
@@ -119,6 +122,7 @@ Flags are observations for review, not assertions that a redirect is wrong.
 | `--lax` | off | Apply the three fixed opt-in normalisations to the expected final URL. |
 | `--timeout <ms>` | `10000` | Per-request timeout in milliseconds. |
 | `--show-secrets` | off | Show raw sensitive query values. |
+| `--allow-private` | off | Follow redirects into loopback, private, link-local, and unspecified addresses. A private start URL already permits local tracing. |
 | `--ignore-params-loop` | off | Also detect repeated URLs with query strings removed. |
 | `--include-timing` | off | Include timing in Markdown/JSON; breaks deterministic output. |
 | `--input <file>` | | Batch input file; use `-` for stdin. Cannot be combined with a positional URL or `--expect-final`. |

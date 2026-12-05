@@ -17,6 +17,11 @@ export const sensitiveKeys = new Set([
   "auth",
   "session",
   "sid",
+  "id_token",
+  "jwt",
+  "apikey",
+  "x-api-key",
+  "assertion",
 ]);
 
 function normalized(urlText: string, ignoreParams: boolean): string {
@@ -63,6 +68,12 @@ export function analyzeTrace(
   const seenWithoutParams = new Set<string>();
   const hops = trace.hops.map((hop, index) => {
     const hopFlags: Flag[] = [];
+    if (hop.securityBlock !== undefined)
+      hopFlags.push({
+        kind: "private-address-blocked",
+        hopIndex: hop.index,
+        reason: hop.securityBlock,
+      });
     const normal = normalized(hop.requestUrl, false);
     if (seen.has(normal))
       hopFlags.push({ kind: "loop", hopIndex: hop.index, reason: "URL repeats a previous hop" });
