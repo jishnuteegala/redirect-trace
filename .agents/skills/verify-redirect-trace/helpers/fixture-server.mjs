@@ -40,6 +40,10 @@ const server = createServer((request, response) => {
     response.writeHead(302, { location: "ht!tp://bad" }).end();
     return;
   }
+  if (path === "/terminal-error") {
+    response.writeHead(500).end();
+    return;
+  }
 
   response.writeHead(200, { "content-type": "text/plain" }).end("ok\n");
 });
