@@ -13,7 +13,7 @@ Sensitive query values are masked by default, and noteworthy chain observations 
 - `flag-exit` sets exit 1 when any flag fires and nothing worse happened.
 - `flag-method-transition` reports `method-semantic-transition` when `--method` names a non-GET method and a 301/302/303 hop would drop it to GET (analysis label only; the wire method is always HEAD).
 - `flag-loop-ignoring-params` reports `loop-ignoring-params` under `--ignore-params-loop` when URLs repeat modulo query.
-- `flag-terminal-error` reports `terminal-error-status` when the last hop is >= 400 - unreachable through the fixture (every chain that terminates ends 200); source-verified only.
+- `flag-terminal-error` reports `terminal-error-status` when the last hop is >= 400.
 
 ## How to get to it (user POV)
 
@@ -29,6 +29,7 @@ Preconditions:
 - **Reveal.** Run `drive.mjs --name mask-reveal -- --show-secrets "$BASE/end?token=abc123"`. Exit 0; stdout shows `token=abc123`.
 - **Loop flag.** Run `drive.mjs --name flag-loop -- "$BASE/loop"`. Exit 1; stdout contains `flag: loop`.
 - **Port cross.** Run `drive.mjs --name flag-port-change -- "$BASE/to/$BASE2_PORT/end"`. Exit 1; stdout contains `flag: cross-origin` and `flag: port-change`.
+- **Terminal error.** Run `drive.mjs --name flag-terminal-error -- "$BASE/terminal-error"`. Exit 1; stdout contains `flag: terminal-error-status`.
 - **Proof.** Pair mask-default and mask-reveal transcripts: identical query except masked vs revealed values.
 
 ## Gotchas
