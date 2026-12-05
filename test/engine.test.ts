@@ -249,6 +249,86 @@ describe("redirect engine", () => {
     );
   });
 
+  it("does not exempt mixed public and private start addresses from redirect blocking", async () => {
+    let targetRequests = 0;
+    const result = await traceRedirects(new URL("http://mixed.test/start"), {
+      initialMethod: "GET",
+      maxHops: 10,
+      timeoutMs: 1_000,
+      resolveAddresses: async (hostname) =>
+        hostname === "mixed.test"
+          ? [
+              { address: "93.184.216.34", family: 4 },
+              { address: "10.0.0.8", family: 4 },
+            ]
+          : [{ address: "127.0.0.1", family: 4 }],
+      probe: async (url) => {
+        if (url.hostname === "127.0.0.1") targetRequests += 1;
+        return {
+          response: { status: 302, location: "http://127.0.0.1/internal" },
+          method: "HEAD" as const,
+        };
+      },
+    });
+    expect(result.outcome).toBe("transport");
+    expect(result.trace.hops[0]?.securityBlock).toContain("private");
+    expect(targetRequests).toBe(0);
+  });
+
+  it("times out hostname resolution as part of the request", async () => {
+    const startedAt = performance.now();
+    const result = await traceRedirects(new URL("http://slow.test/"), {
+      initialMethod: "GET",
+      maxHops: 1,
+      timeoutMs: 20,
+      resolveAddresses: () => new Promise(() => {}),
+      probe: async () => {
+        throw new Error("probe should not run");
+      },
+    });
+    expect(result.outcome).toBe("transport");
+    expect(result.trace.hops[0]?.error).toBe("request timed out");
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+
+  it("does not validate a redirect target already ruled out by the hop cap", async () => {
+    let targetLookups = 0;
+    const result = await traceRedirects(new URL("http://public.test/start"), {
+      initialMethod: "GET",
+      maxHops: 0,
+      maxHopsSupplied: true,
+      timeoutMs: 1_000,
+      resolveAddresses: async (hostname) => {
+        if (hostname !== "public.test") targetLookups += 1;
+        return [{ address: "93.184.216.34", family: 4 }];
+      },
+      probe: async () => ({
+        response: { status: 302, location: "http://127.0.0.1/internal" },
+        method: "HEAD" as const,
+      }),
+    });
+    expect(result.outcome).toBe("hop-limit");
+    expect(targetLookups).toBe(0);
+  });
+
+  it("preserves a trailing dot when resolving absolute hostnames", async () => {
+    const hostnames: string[] = [];
+    await traceRedirects(new URL("http://example.test./"), {
+      initialMethod: "GET",
+      maxHops: 1,
+      timeoutMs: 100,
+      resolveAddresses: async (hostname) => {
+        hostnames.push(hostname);
+        return [{ address: "93.184.216.34", family: 4 }];
+      },
+      probe: async () => ({
+        response: { status: 200, location: null },
+        method: "HEAD" as const,
+      }),
+    });
+    expect(hostnames[0]).toBe("example.test.");
+  });
+
   it("exits 3 with a partial trace when the default engine hop limit is exceeded", async () => {
     let requests = 0;
     const base = await serve((request, response) => {
@@ -398,6 +478,17 @@ describe("redirect engine", () => {
     }
     const json = JSON.parse((await runCli(url, "--format", "json")).stdout);
     expect(json.startUrl).toBe(`${base}/`);
+  });
+
+  it("masks credentials in malformed absolute redirect locations", async () => {
+    const base = await serve((_request, response) =>
+      response.writeHead(302, { location: "http://user:password@[" }).end(),
+    );
+    const result = await runCli(base, "--format", "json");
+    expect(result.code).toBe(3);
+    expect(result.stdout).not.toContain("user:password");
+    expect(result.stdout).not.toContain("password");
+    expect(result.stdout).toContain("http://***@");
   });
 
   it("escapes terminal control characters in invalid batch rows", async () => {

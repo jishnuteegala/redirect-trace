@@ -75,10 +75,12 @@ function displayUrl(urlText: string, showSecrets: boolean): string {
 }
 
 function displayUnparsable(value: string, showSecrets: boolean): string {
-  const safe = escapeControls(value).replace(
-    /^([^\s/?#@:]+):([^\s/?#@]+)@/,
-    showSecrets ? "$1:$2@" : "***@",
-  );
+  const safe = escapeControls(value)
+    .replace(
+      /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/@\s:]+):([^/@\s]*)@/,
+      showSecrets ? "$1://$2:$3@" : "$1://***@",
+    )
+    .replace(/^([^\s/?#@:]+):([^\s/?#@]+)@/, showSecrets ? "$1:$2@" : "***@");
   if (showSecrets) return safe;
   const cut = safe.search(/[?#]/);
   return cut < 0 ? safe : `${safe.slice(0, cut + 1)}***`;

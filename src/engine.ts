@@ -69,10 +69,7 @@ function normalizedUrl(url: URL): string {
 }
 
 function hostnameKey(hostname: string): string {
-  return hostname
-    .replace(/^\[|\]$/g, "")
-    .replace(/\.$/, "")
-    .toLowerCase();
+  return hostname.replace(/^\[|\]$/g, "").toLowerCase();
 }
 
 function ipv4Bytes(address: string): number[] | null {
@@ -158,11 +155,14 @@ class EgressGuard {
 
   constructor(private readonly resolve: ResolveAddresses) {}
 
-  async inspect(url: URL): Promise<{ private: boolean }> {
+  async inspect(url: URL): Promise<{ private: boolean; allPrivate: boolean }> {
     const key = hostnameKey(url.hostname);
     if (!this.addresses.has(key)) this.addresses.set(key, await this.resolve(key));
     const addresses = this.addresses.get(key)!;
-    return { private: addresses.some((entry) => privateAddress(entry.address)) };
+    return {
+      private: addresses.some((entry) => privateAddress(entry.address)),
+      allPrivate: addresses.length > 0 && addresses.every((entry) => privateAddress(entry.address)),
+    };
   }
 
   async blockedReason(url: URL): Promise<string | null> {
@@ -221,6 +221,37 @@ function timeoutError(): Error {
   const error = new Error("request timed out");
   error.name = "TimeoutError";
   return error;
+}
+
+async function withinTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(timeoutError()), timeoutMs);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer!);
+  }
+}
+
+function failureMessage(error: unknown): string {
+  return error instanceof Error && error.name === "TimeoutError"
+    ? "request timed out"
+    : "request failed";
+}
+
+function transportFailureHop(index: number, url: URL): HopRecord {
+  return {
+    index,
+    requestMethod: "HEAD",
+    requestUrl: url.href,
+    status: null,
+    location: null,
+    resolvedUrl: null,
+    origin: originOf(url),
+    fragment: url.hash || null,
+  };
 }
 
 function requestOnce(
@@ -293,9 +324,20 @@ export async function traceRedirects(startUrl: URL, options: TraceOptions): Prom
   };
   const guard = new EgressGuard(options.resolveAddresses ?? resolveHost);
   const probe = options.probe ?? request;
-  const startAddresses = await guard.inspect(startUrl);
-  guard.allowPrivate = options.allowPrivate === true || startAddresses.private;
+  const resolutionStartedAt = performance.now();
+  let firstTimeoutMs = options.timeoutMs;
+  try {
+    const startAddresses = await withinTimeout(guard.inspect(startUrl), firstTimeoutMs);
+    guard.allowPrivate = options.allowPrivate === true || startAddresses.allPrivate;
+  } catch (error: unknown) {
+    return failure(trace, transportFailureHop(0, startUrl), failureMessage(error));
+  }
+  firstTimeoutMs = Math.max(
+    1,
+    Math.ceil(options.timeoutMs - (performance.now() - resolutionStartedAt)),
+  );
   let url = startUrl;
+  let pendingTimeoutMs = firstTimeoutMs;
   const seen = new Set<string>();
 
   for (let index = 0; ; index += 1) {
@@ -307,25 +349,13 @@ export async function traceRedirects(startUrl: URL, options: TraceOptions): Prom
 
     let response: ProbeResponse;
     let requestMethod: "HEAD" | "GET";
+    const timeoutMs = pendingTimeoutMs;
+    pendingTimeoutMs = options.timeoutMs;
     const startedAt = performance.now();
     try {
-      ({ response, method: requestMethod } = await probe(url, options.timeoutMs, guard.lookup));
+      ({ response, method: requestMethod } = await probe(url, timeoutMs, guard.lookup));
     } catch (error: unknown) {
-      const message =
-        error instanceof Error && error.name === "TimeoutError"
-          ? "request timed out"
-          : "request failed";
-      const hop: HopRecord = {
-        index,
-        requestMethod: "HEAD",
-        requestUrl: url.href,
-        status: null,
-        location: null,
-        resolvedUrl: null,
-        origin: originOf(url),
-        fragment: url.hash || null,
-      };
-      return failure(trace, hop, message);
+      return failure(trace, transportFailureHop(index, url), failureMessage(error));
     }
 
     const location = response.location;
@@ -367,17 +397,37 @@ export async function traceRedirects(startUrl: URL, options: TraceOptions): Prom
       trace.terminal = { status: response.status, url: url.href };
       return { trace, outcome: "complete" };
     }
-    const blockedReason = await guard.blockedReason(new URL(resolvedUrl!));
-    if (blockedReason !== null) {
-      hop.securityBlock = blockedReason;
-      return failure(trace, hop, blockedReason);
-    }
-    trace.hops.push(hop);
     if (repeatsUrl) {
+      trace.hops.push(hop);
       trace.loopDetected = true;
       trace.terminal = { status: response.status, url: url.href };
       return { trace, outcome: "complete" };
     }
+    const nextIndex = index + 1;
+    const willRequest =
+      nextIndex < options.maxHops ||
+      (options.maxHopsSupplied === true && nextIndex === options.maxHops);
+    if (willRequest) {
+      const validationStartedAt = performance.now();
+      let blockedReason: string | null;
+      try {
+        blockedReason = await withinTimeout(
+          guard.blockedReason(new URL(resolvedUrl!)),
+          options.timeoutMs,
+        );
+      } catch (error: unknown) {
+        return failure(trace, hop, failureMessage(error));
+      }
+      if (blockedReason !== null) {
+        hop.securityBlock = blockedReason;
+        return failure(trace, hop, blockedReason);
+      }
+      pendingTimeoutMs = Math.max(
+        1,
+        Math.ceil(options.timeoutMs - (performance.now() - validationStartedAt)),
+      );
+    }
+    trace.hops.push(hop);
     url = new URL(resolvedUrl!);
   }
 }
