@@ -6,6 +6,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { analyzeTrace } from "../src/analyze.js";
 import { evaluateAssertions } from "../src/assertions.js";
 import { traceRedirects } from "../src/engine.js";
 import type { Trace } from "../src/model.js";
@@ -216,6 +217,38 @@ describe("redirect engine", () => {
     expect(result.stderr).toContain("invalid Location header");
   });
 
+  it("blocks a public redirect into a private address before sending a request", async () => {
+    let targetRequests = 0;
+    const result = await traceRedirects(new URL("http://public.test/start"), {
+      initialMethod: "GET",
+      maxHops: 10,
+      timeoutMs: 1_000,
+      resolveAddresses: async (hostname) =>
+        hostname === "public.test"
+          ? [{ address: "93.184.216.34", family: 4 }]
+          : [{ address: "127.0.0.1", family: 4 }],
+      probe: async (url) => {
+        if (url.hostname === "127.0.0.1") targetRequests += 1;
+        return {
+          response: { status: 302, location: "http://127.0.0.1/internal" },
+          method: "HEAD" as const,
+        };
+      },
+    });
+    expect(result.outcome).toBe("transport");
+    expect(result.trace.hops[0]?.error).toContain("private");
+    expect(result.trace.hops[0]?.securityBlock).toContain("private");
+    expect(targetRequests).toBe(0);
+    const analyzed = analyzeTrace(result.trace, {
+      ignoreParamsLoop: false,
+      showSecrets: false,
+      includeTiming: false,
+    });
+    expect(analyzed.flags).toContainEqual(
+      expect.objectContaining({ kind: "private-address-blocked" }),
+    );
+  });
+
   it("exits 3 with a partial trace when the default engine hop limit is exceeded", async () => {
     let requests = 0;
     const base = await serve((request, response) => {
@@ -336,7 +369,7 @@ describe("redirect engine", () => {
         response.writeHead(302, { location: "/done?code=secret&plus=a+b" }).end();
       else response.writeHead(200).end();
     });
-    const args = [`${base}/start?token=private#fragment`, "--format", "json"];
+    const args = [`${base}/start?token=private#access_token=fragsec`, "--format", "json"];
     const first = await runCli(...args);
     const second = await runCli(...args);
     expect(first.code).toBe(0);
@@ -345,12 +378,51 @@ describe("redirect engine", () => {
     expect(first.stdout).toContain("code=***");
     expect(first.stdout).not.toContain("private");
     expect(first.stdout).not.toContain("secret");
-    expect(first.stdout).toContain("fragment");
+    expect(first.stdout).toContain("access_token=***");
+    expect(first.stdout).not.toContain("fragsec");
     expect((await runCli(...args, "--show-secrets")).stdout).toContain("token=private");
     const markdownArgs = [`${base}/start?token=private`, "--format", "markdown"];
     const markdown = await runCli(...markdownArgs);
     expect(markdown.stdout).toBe((await runCli(...markdownArgs)).stdout);
-    expect(markdown.stdout).toContain("token=***");
+    expect(markdown.stdout).toContain("token=\\*\\*\\*");
+  });
+
+  it("masks URL userinfo in every output format", async () => {
+    const base = await serve((_request, response) => response.writeHead(200).end());
+    const url = base.replace("http://", "http://u:p@");
+    for (const format of ["terminal", "markdown", "json"]) {
+      const result = await runCli(url, "--format", format);
+      expect(result.code).toBe(0);
+      expect(result.stdout).not.toContain("u:p");
+      expect(result.stdout).not.toContain("u%3Ap");
+    }
+    const json = JSON.parse((await runCli(url, "--format", "json")).stdout);
+    expect(json.startUrl).toBe(`${base}/`);
+  });
+
+  it("escapes terminal control characters in invalid batch rows", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "redirect-trace-"));
+    const input = join(directory, "map.txt");
+    await writeFile(input, "\u001b[2Jfoo\n");
+    const result = await runCli("--input", input);
+    expect(result.code).toBe(3);
+    expect(result.stdout).not.toContain("\u001b");
+    expect(result.stdout).toContain("\\x1b[2Jfoo");
+  });
+
+  it("escapes Markdown metacharacters in reports and batch summaries", async () => {
+    const base = await serve((request, response) => {
+      if (request.url === "/start")
+        response.writeHead(302, { location: "/done?x=|PASS|[Click](https://phish.example)" }).end();
+      else response.writeHead(200).end();
+    });
+    const markdown = await runCli(`${base}/start`, "--format", "markdown");
+    expect(markdown.stdout).toContain("x=\\|PASS\\|\\[Click\\]\\(https://phish.example\\)");
+    const directory = await mkdtemp(join(tmpdir(), "redirect-trace-"));
+    const input = join(directory, "map.txt");
+    await writeFile(input, `${base}/start\n`);
+    const batch = await runCli("--input", input, "--format", "markdown");
+    expect(batch.stdout).toContain("x=\\|PASS\\|\\[Click\\]\\(https://phish.example\\)");
   });
 
   it("renders malformed percent keys without crashing", async () => {
@@ -644,9 +716,9 @@ describe("redirect engine", () => {
     ]);
     expect(json[1].flags).toContainEqual(expect.objectContaining({ kind: "loop" }));
     expect(json[2]).toMatchObject({
-      startUrl: "not-a-url?token=***",
+      startUrl: "not-a-url?***",
       initialMethod: "GET",
-      terminal: { status: null, url: "not-a-url?token=***" },
+      terminal: { status: null, url: "not-a-url?***" },
       failure: expect.stringContaining("URL must be valid"),
       hops: [],
       flags: [],
@@ -655,7 +727,7 @@ describe("redirect engine", () => {
     expect(result.stdout).not.toContain("hush");
     expect(json[3].failure).toContain("more than two columns");
     const markdown = await runCli("--input", input, "--format", "markdown");
-    expect(markdown.stdout).toContain("token=***");
+    expect(markdown.stdout).toContain("token=\\*\\*\\*");
     expect(markdown.stdout).not.toContain("private");
     expect(markdown.stdout).not.toContain("secret");
     const terminal = await runCli("--input", input);

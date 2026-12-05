@@ -15,6 +15,7 @@ export type HopRecord = {
   fragment: string | null;
   timingMs?: number;
   error?: string;
+  securityBlock?: string;
 };
 
 export type Trace = {
@@ -50,7 +51,8 @@ export type FlagKind =
   | "host-change"
   | "port-change"
   | "method-semantic-transition"
-  | "terminal-error-status";
+  | "terminal-error-status"
+  | "private-address-blocked";
 
 export type Flag = { kind: FlagKind; hopIndex: number; reason: string };
 

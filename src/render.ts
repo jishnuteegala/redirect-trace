@@ -31,37 +31,64 @@ function renderDiffLines(paramDiff: ParamDiff | undefined, showSecrets: boolean)
   ];
 }
 
-function displayUrl(urlText: string, showSecrets: boolean): string {
-  const url = new URL(urlText);
-  const query = url.search
-    .slice(1)
+function escapeControls(value: string): string {
+  return Array.from(value, (character) => {
+    const code = character.charCodeAt(0);
+    if ((code > 0x1f && code < 0x7f) || code > 0x9f) return character;
+    return `\\x${code.toString(16).padStart(2, "0")}`;
+  }).join("");
+}
+
+function escapeMarkdown(value: string): string {
+  return value.replace(/[\\`*_[\]()<>|]/g, "\\$&");
+}
+
+function maskPairList(text: string, showSecrets: boolean): string {
+  return text
     .split("&")
     .filter(Boolean)
     .map((part) => {
       const equals = part.indexOf("=");
       const key = equals < 0 ? part : part.slice(0, equals);
       return !showSecrets && sensitiveKeys.has(decode(key).toLowerCase()) ? `${key}=***` : part;
-    });
-  url.search = query.length === 0 ? "" : `?${query.join("&")}`;
-  return url.href;
+    })
+    .join("&");
+}
+
+function displayFragment(fragment: string, showSecrets: boolean): string {
+  if (showSecrets) return escapeControls(fragment);
+  const prefix = fragment.startsWith("#") ? "#" : "";
+  const body = prefix === "#" ? fragment.slice(1) : fragment;
+  return escapeControls(`${prefix}${maskPairList(body, showSecrets)}`);
+}
+
+function displayUrl(urlText: string, showSecrets: boolean): string {
+  const url = new URL(urlText);
+  if (!showSecrets) {
+    url.username = "";
+    url.password = "";
+  }
+  const query = maskPairList(url.search.slice(1), showSecrets);
+  url.search = query.length === 0 ? "" : `?${query}`;
+  if (!showSecrets && url.hash !== "") url.hash = displayFragment(url.hash, showSecrets);
+  return escapeControls(url.href);
+}
+
+function displayUnparsable(value: string, showSecrets: boolean): string {
+  const safe = escapeControls(value).replace(
+    /^([^\s/?#@:]+):([^\s/?#@]+)@/,
+    showSecrets ? "$1:$2@" : "***@",
+  );
+  if (showSecrets) return safe;
+  const cut = safe.search(/[?#]/);
+  return cut < 0 ? safe : `${safe.slice(0, cut + 1)}***`;
 }
 
 function displayBatchUrl(urlText: string, showSecrets: boolean): string {
   try {
     return displayUrl(urlText, showSecrets);
   } catch {
-    const queryStart = urlText.indexOf("?");
-    if (showSecrets || queryStart < 0) return urlText;
-    const prefix = urlText.slice(0, queryStart + 1);
-    return `${prefix}${urlText
-      .slice(queryStart + 1)
-      .split("&")
-      .map((part) => {
-        const equals = part.indexOf("=");
-        const key = equals < 0 ? part : part.slice(0, equals);
-        return sensitiveKeys.has(decode(key).toLowerCase()) ? `${key}=***` : part;
-      })
-      .join("&")}`;
+    return displayUnparsable(urlText, showSecrets);
   }
 }
 
@@ -69,7 +96,7 @@ function displayLocation(location: string, requestUrl: string, showSecrets: bool
   try {
     return displayUrl(new URL(location, requestUrl).href, showSecrets);
   } catch {
-    return location;
+    return displayUnparsable(location, showSecrets);
   }
 }
 
@@ -110,7 +137,7 @@ function jsonHop(analyzed: AnalyzedTrace, hop: AnalyzedTrace["hops"][number]) {
     resolvedUrl:
       hop.resolvedUrl === null ? null : displayUrl(hop.resolvedUrl, analyzed.showSecrets),
     origin: hop.origin,
-    fragment: hop.fragment,
+    fragment: hop.fragment === null ? null : displayFragment(hop.fragment, analyzed.showSecrets),
     ...(hop.paramDiff === undefined
       ? {}
       : { paramDiff: maskedDiff(hop.paramDiff, analyzed.showSecrets) }),
@@ -147,7 +174,10 @@ export function renderTerminal(analyzed: AnalyzedTrace): string {
     const result = [
       `${hop.index + 1}. ${hop.status ?? "ERROR"} ${displayUrl(hop.requestUrl, analyzed.showSecrets)} ${details}`,
     ];
-    if (hop.fragment !== null) result.push(`   fragment: ${hop.fragment} (not sent to server)`);
+    if (hop.fragment !== null)
+      result.push(
+        `   fragment: ${displayFragment(hop.fragment, analyzed.showSecrets)} (not sent to server)`,
+      );
     result.push(
       ...renderDiffLines(hop.paramDiff, analyzed.showSecrets).map((item) => `   params: ${item}`),
     );
@@ -170,7 +200,7 @@ export function renderMarkdown(analyzed: AnalyzedTrace): string {
   const lines = [
     "# Redirect trace",
     "",
-    `Start: ${displayUrl(analyzed.trace.startUrl, analyzed.showSecrets)}`,
+    `Start: ${escapeMarkdown(displayUrl(analyzed.trace.startUrl, analyzed.showSecrets))}`,
     "",
     "## Hops",
   ];
@@ -179,13 +209,20 @@ export function renderMarkdown(analyzed: AnalyzedTrace): string {
       "",
       `### ${hop.index + 1}. ${hop.status ?? "ERROR"}`,
       "",
-      `- URL: ${displayUrl(hop.requestUrl, analyzed.showSecrets)}`,
+      `- URL: ${escapeMarkdown(displayUrl(hop.requestUrl, analyzed.showSecrets))}`,
     );
     if (hop.resolvedUrl !== null)
-      lines.push(`- Destination: ${displayUrl(hop.resolvedUrl, analyzed.showSecrets)}`);
-    if (hop.fragment !== null) lines.push(`- Fragment: ${hop.fragment} (not sent to server)`);
+      lines.push(
+        `- Destination: ${escapeMarkdown(displayUrl(hop.resolvedUrl, analyzed.showSecrets))}`,
+      );
+    if (hop.fragment !== null)
+      lines.push(
+        `- Fragment: ${escapeMarkdown(displayFragment(hop.fragment, analyzed.showSecrets))} (not sent to server)`,
+      );
     lines.push(
-      ...renderDiffLines(hop.paramDiff, analyzed.showSecrets).map((item) => `- Params: ${item}`),
+      ...renderDiffLines(hop.paramDiff, analyzed.showSecrets).map(
+        (item) => `- Params: ${escapeMarkdown(item)}`,
+      ),
     );
     lines.push(...hop.flags.map((flag) => `- Flag: ${flag.kind} (${flag.reason})`));
     if (analyzed.includeTiming && hop.timingMs !== undefined)
@@ -270,7 +307,7 @@ export function renderBatchSummary(results: BatchResult[], showSecrets: boolean)
   for (const result of results) {
     const details = batchDetails(result);
     lines.push(
-      `| ${displayBatchUrl(result.row.url, showSecrets)} | ${details.final} | ${details.hops} | ${details.verdict} | ${details.reason} |`,
+      `| ${escapeMarkdown(displayBatchUrl(result.row.url, showSecrets))} | ${escapeMarkdown(details.final)} | ${details.hops} | ${details.verdict} | ${escapeMarkdown(details.reason)} |`,
     );
   }
   return `${lines.join("\n")}\n`;

@@ -26,6 +26,7 @@ Options:
   --lax              Allow fixed final-URL normalizations
   --timeout <ms>     Per-request timeout in milliseconds (default: 10000)
   --show-secrets     Render sensitive query values
+  --allow-private    Allow redirects into loopback, private, link-local, and unspecified addresses
   --ignore-params-loop  Detect loops with query parameters removed
   --include-timing   Include timing in markdown/json (not deterministic)
   --input <file>     Trace URL rows from a file (use - for stdin; default when stdin is piped)
@@ -47,7 +48,8 @@ Exit codes:
   4 assertion final URL, status, or chain-shape (max hops) expectation did not match
 
 Sensitive values are masked by default for: token, access_token, refresh_token, code,
-secret, client_secret, key, api_key, password, pwd, sig, signature, auth, session, sid.
+secret, client_secret, key, api_key, password, pwd, sig, signature, auth, session, sid,
+id_token, jwt, apikey, x-api-key, assertion.
 Query '+' is a literal plus; use %20 for a space.`;
 
 function usage(message: string): never {
@@ -78,6 +80,7 @@ function parseArgs(args: string[]) {
   let lax = false;
   let format = "terminal";
   let showSecrets = false;
+  let allowPrivate = false;
   let ignoreParamsLoop = false;
   let includeTiming = false;
   let input: string | undefined;
@@ -113,6 +116,7 @@ function parseArgs(args: string[]) {
     else if (argument === "--timeout") timeoutMs = numberOption(args[++index], "--timeout");
     else if (argument === "--format") format = args[++index] ?? usage("--format requires a value");
     else if (argument === "--show-secrets") showSecrets = true;
+    else if (argument === "--allow-private") allowPrivate = true;
     else if (argument === "--ignore-params-loop") ignoreParamsLoop = true;
     else if (argument === "--include-timing") includeTiming = true;
     else if (argument === "--input") input = args[++index] ?? usage("--input requires a value");
@@ -162,6 +166,7 @@ function parseArgs(args: string[]) {
     lax,
     format,
     showSecrets,
+    allowPrivate,
     ignoreParamsLoop,
     includeTiming,
     input,
