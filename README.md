@@ -91,7 +91,7 @@ URL userinfo is removed from rendered output unless `--show-secrets` is passed.
 Unparsable input rows and `Location` values have control characters escaped, credentials masked, and query or fragment content replaced by `***`.
 Pass `--show-secrets` only when raw values are safe to display or store.
 
-Markdown and JSON are deterministic for the same captured trace: they omit timing by default and use stable rendering. Remote servers can still return different redirects between requests. `--include-timing` adds per-hop timing to Markdown and JSON and intentionally breaks byte-identical output; terminal output always shows live timing.
+Markdown and JSON are deterministic for the same captured trace: they omit timing by default and use stable rendering. Remote servers can still return different redirects between requests. `--include-timing` adds the terminal hop's timing to Markdown and JSON when the trace ends in a non-redirect response, and intentionally breaks byte-identical output; terminal output shows live timing under the same condition.
 
 ## Flags
 
@@ -122,7 +122,7 @@ Flags are observations for review, not assertions that a redirect is wrong.
 | `--lax` | off | Apply the three fixed opt-in normalisations to the expected final URL. |
 | `--timeout <ms>` | `10000` | Per-request timeout in milliseconds. |
 | `--show-secrets` | off | Show raw sensitive query values. |
-| `--allow-private` | off | Follow redirects into loopback, private, link-local, and unspecified addresses. A private start URL already permits local tracing. |
+| `--allow-private` | off | Follow redirects into loopback, private, link-local, and unspecified addresses. A start host resolving only to private addresses already permits local tracing. |
 | `--ignore-params-loop` | off | Also detect repeated URLs with query strings removed. |
 | `--include-timing` | off | Include timing in Markdown/JSON; breaks deterministic output. |
 | `--input <file>` | | Batch input file; use `-` for stdin. Cannot be combined with a positional URL or `--expect-final`. |
