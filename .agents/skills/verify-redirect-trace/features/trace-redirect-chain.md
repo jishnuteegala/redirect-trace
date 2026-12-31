@@ -22,20 +22,144 @@ The core feature: follow a URL's redirect chain hop by hop and report each statu
 
 Preconditions:
 
-- Baseline preconditions hold; `BASE` is the fixture origin.
+- Baseline preconditions hold.
+- Run every case with `node scripts/verify-cli.mjs` or one case with `node scripts/verify-cli.mjs --case <id>`.
+- The `verify-case` blocks are the executable source of truth; do not copy their CLI arguments into prose.
 
-- **Chain.** Run `drive.mjs --name chain-follow -- "$BASE/r/2"`. Exit 0; stdout lists three `->` hops ending at a `200` line for `/end`.
-- **Loop.** Run `drive.mjs --name chain-loop -- "$BASE/loop"`. Exit 1; stdout contains `flag: loop` and stops at the repeat.
-- **Hop limit.** Run `drive.mjs --name chain-hop-limit -- "$BASE/r/20"`. Exit 3; stdout ends with `ERROR: hop limit of 10 exceeded` and stderr carries the same message without the `ERROR:` prefix.
-- **Missing Location.** Run `drive.mjs --name chain-no-location -- "$BASE/no-location"`. Exit 3; stdout hop shows `redirect response has no Location header`.
-- **Invalid Location.** Run `drive.mjs --name chain-bad-location -- "$BASE/bad-location"`. Exit 3; stdout hop shows `invalid Location header`.
-- **HEAD fallback.** Run `drive.mjs --name chain-head-fallback -- --format json "$BASE/head-405"`. Exit 0; hop 0 has `"requestMethod": "GET"` - the engine fell back after the 405.
-- **Unreachable host.** Run `drive.mjs --name chain-offline -- "http://127.0.0.1:1/end"`. Exit 3; stderr carries the failure line.
-- **Proof.** Each transcript is the proof: it pairs the invocation with stdout/stderr/exit.
+```verify-case
+{
+  "id": "chain-follow",
+  "summary": "A three-redirect chain renders every hop and the terminal response.",
+  "covers": ["chain-terminal"],
+  "args": ["{base}/r/2"],
+  "exit": 0,
+  "stdoutIncludes": [
+    "1. 302 {base}/r/2 -> {base}/r/1\n2. 302 {base}/r/1 -> {base}/r/0\n3. 302 {base}/r/0 -> {base}/end\n4. 200 {base}/end completed"
+  ],
+  "fixtureSequence": ["HEAD /r/2", "HEAD /r/1", "HEAD /r/0", "HEAD /end"]
+}
+```
+
+```verify-case
+{
+  "id": "chain-loop",
+  "summary": "A self-redirect stops on the repeated URL and reports the loop flag.",
+  "args": ["{base}/loop"],
+  "exit": 1,
+  "stdoutIncludes": [
+    "1. 302 {base}/loop -> {base}/loop",
+    "2. 302 {base}/loop -> {base}/loop",
+    "flag: loop: URL repeats a previous hop"
+  ],
+  "fixtureSequence": ["HEAD /loop", "HEAD /loop"]
+}
+```
+
+```verify-case
+{
+  "id": "chain-hop-limit",
+  "summary": "A chain beyond the unprompted ten-hop engine limit exits as a transport-class failure.",
+  "args": ["{base}/r/20"],
+  "exit": 3,
+  "stdoutIncludes": ["ERROR: hop limit of 10 exceeded"],
+  "stderrIncludes": ["hop limit of 10 exceeded"],
+  "fixtureSequence": [
+    "HEAD /r/20",
+    "HEAD /r/19",
+    "HEAD /r/18",
+    "HEAD /r/17",
+    "HEAD /r/16",
+    "HEAD /r/15",
+    "HEAD /r/14",
+    "HEAD /r/13",
+    "HEAD /r/12",
+    "HEAD /r/11"
+  ]
+}
+```
+
+```verify-case
+{
+  "id": "chain-no-location",
+  "summary": "A redirect without a Location header exits as malformed redirect input.",
+  "args": ["{base}/no-location"],
+  "exit": 3,
+  "stdoutIncludes": ["redirect response has no Location header"],
+  "stderrIncludes": ["redirect response has no Location header"]
+}
+```
+
+```verify-case
+{
+  "id": "chain-bad-location",
+  "summary": "A Location value that cannot resolve to HTTP or HTTPS exits as malformed redirect input.",
+  "args": ["{base}/bad-location"],
+  "exit": 3,
+  "stdoutIncludes": ["invalid Location header"],
+  "stderrIncludes": ["invalid Location header"]
+}
+```
+
+```verify-case
+{
+  "id": "chain-head-fallback",
+  "summary": "A 405, 501, or non-timeout HEAD failure retries with GET, while other HTTP statuses and timed-out HEADs do not.",
+  "steps": [
+    {
+      "args": ["--format", "json", "{base}/head-405"],
+      "exit": 0,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"requestMethod\": \"GET\""],
+      "fixtureSequence": ["HEAD /head-405", "GET /head-405", "HEAD /end"]
+    },
+    {
+      "args": ["--format", "json", "{base}/head-501"],
+      "exit": 0,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"requestMethod\": \"GET\""],
+      "fixtureSequence": ["HEAD /head-501", "GET /head-501", "HEAD /end"]
+    },
+    {
+      "args": ["--format", "json", "{base}/head-reset"],
+      "exit": 0,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"requestMethod\": \"GET\""],
+      "fixtureSequence": ["HEAD /head-reset", "GET /head-reset", "HEAD /end"]
+    },
+    {
+      "args": ["--format", "json", "{base}/terminal-error"],
+      "exit": 1,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"requestMethod\": \"HEAD\"", "\"status\": 500"],
+      "fixtureSequence": ["HEAD /terminal-error"]
+    },
+    {
+      "args": ["--timeout", "100", "{base}/head-hang"],
+      "exit": 3,
+      "stdoutIncludes": ["request timed out"],
+      "stdoutExcludes": ["{base}/end"],
+      "stderrIncludes": ["request timed out"],
+      "fixtureSequence": ["HEAD /head-hang"]
+    }
+  ]
+}
+```
+
+```verify-case
+{
+  "id": "chain-offline",
+  "summary": "A connection failure on a harness-owned closed loopback port exits as a transport failure.",
+  "args": ["http://127.0.0.1:{closedPort}/end"],
+  "exit": 3,
+  "stdoutIncludes": ["request failed"],
+  "stderrIncludes": ["request failed"]
+}
+```
 
 ## Gotchas
 
-- `/r/<n>` counts down: `/r/0` itself redirects to `/end`, so `/r/2` is a 3-redirect chain. Pick `n` accordingly for hop-limit proofs.
+- `/r/<n>` counts down: `/r/0` itself redirects to `/end`, so `/r/2` is a 3-redirect chain.
+  Pick `n` accordingly for hop-limit proofs.
 - The unprompted limit is 10 hops (requests), not 10 redirects - a completed chain can contain at most 9 redirects under it.
 - Transports print the error to stderr AND as the terminal hop detail on stdout; check both.
   The transport strings are `request failed` (any non-timeout request-execution error; Location-header failures carry their own strings) and `request timed out` (a timeout is never retried with GET - non-timeout errors are).

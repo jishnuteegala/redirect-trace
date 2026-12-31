@@ -33,8 +33,10 @@
     "format": "oxfmt --check .",
     "format:write": "oxfmt .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
-    "test": "vitest run",
-    "check": "pnpm run lint && pnpm run format && pnpm run typecheck && pnpm run build && pnpm run test"
+    "test": "vitest run --testTimeout=15000",
+    "verify:cli": "node scripts/verify-cli.mjs",
+    "verify:docs": "node scripts/verify-cli.mjs --check-only",
+    "check": "pnpm run lint && pnpm run format && pnpm run typecheck && pnpm run verify:docs && pnpm run build && pnpm run test && pnpm run verify:cli"
   },
   "devDependencies": {
     "@types/node": "22.15.3",

@@ -8,7 +8,9 @@ CI-facing expectations: assert the final URL, terminal status, or chain length a
 - `expect-final-fail` exits 4 and prints `expect-final: expected ..., got ...`.
 - `expect-status-fail` exits 4 on a terminal-status mismatch.
 - `max-hops-fail` exits 4 when the chain exceeds the asserted redirect count.
-- `lax-normalization` turns a strict-only failure (trailing slash, http->https, tracking params) into a pass under `--lax`.
+- `lax-trailing-slash` turns a trailing-slash strict failure into a pass under `--lax`.
+- `lax-http-https` turns an http->https strict failure into a pass under `--lax`.
+- `lax-tracking-params` turns a tracking-parameter strict failure into a pass under `--lax`.
 - `lax-requires-expect` rejects bare `--lax` with exit 2.
 
 ## How to get to it (user POV)
@@ -19,15 +21,123 @@ CI-facing expectations: assert the final URL, terminal status, or chain length a
 
 Preconditions:
 
-- Baseline preconditions hold; `BASE` is the fixture origin.
+- Baseline preconditions hold.
+- Run every case with `node scripts/verify-cli.mjs` or one case with `node scripts/verify-cli.mjs --case <id>`.
+- The `verify-case` blocks are the executable source of truth; do not copy their CLI arguments into prose.
 
-- **Final pass.** Run `drive.mjs --name expect-final-pass -- --expect-final "$BASE/end" "$BASE/r/0"`. Exit 0.
-- **Final fail.** Run `drive.mjs --name expect-final-fail -- --expect-final "$BASE/elsewhere" "$BASE/r/0"`. Exit 4; stdout contains `expect-final: expected`.
-- **Status fail.** Run `drive.mjs --name expect-status-fail -- --expect-status 201 "$BASE/end"`. Exit 4; stdout contains `expect-status: expected 201, got 200`.
-- **Max hops fail.** Run `drive.mjs --name max-hops-fail -- --max-hops 1 "$BASE/r/2"`. Exit 4; stdout contains a failing `max-hops` assertion.
-- **Lax pass.** Run `drive.mjs --name lax-normalization -- --format json --expect-final "$BASE/end/" "$BASE/r/0"`. Exit 4 strict; rerun adding `--lax` exits 0 and the `expect-final` assertion carries `"normalization": "trailing-slash"`. Terminal format prints only failed assertions - use JSON to observe the pass.
-- **Lax without expect.** Run `drive.mjs --name lax-requires-expect -- --lax "$BASE/r/0"`. Exit 2; stderr says `--lax requires --expect-final`.
-- **Proof.** Transcripts pair each invocation with exit code and the assertion line.
+```verify-case
+{
+  "id": "expect-final-pass",
+  "summary": "A matching terminal URL passes the final-URL assertion.",
+  "args": ["--format", "json", "--expect-final", "{base}/end", "{base}/r/0"],
+  "exit": 0,
+  "stdoutJson": true,
+  "stdoutIncludes": ["\"kind\": \"expect-final\"", "\"passed\": true"]
+}
+```
+
+```verify-case
+{
+  "id": "expect-final-fail",
+  "summary": "A mismatched terminal URL fails with exit 4 and prints the expectation.",
+  "args": ["--expect-final", "{base}/elsewhere", "{base}/r/0"],
+  "exit": 4,
+  "stdoutIncludes": ["expect-final: expected {base}/elsewhere, got {base}/end"]
+}
+```
+
+```verify-case
+{
+  "id": "expect-status-fail",
+  "summary": "A mismatched terminal status fails with exit 4 and prints the expectation.",
+  "args": ["--expect-status", "201", "{base}/end"],
+  "exit": 4,
+  "stdoutIncludes": ["expect-status: expected 201, got 200"]
+}
+```
+
+```verify-case
+{
+  "id": "max-hops-fail",
+  "summary": "A supplied max-hops assertion treats an over-long chain as an assertion failure.",
+  "args": ["--max-hops", "1", "{base}/r/2"],
+  "exit": 4,
+  "stdoutIncludes": ["max-hops: expected 1, got 2"]
+}
+```
+
+```verify-case
+{
+  "id": "lax-trailing-slash",
+  "summary": "A trailing-slash mismatch fails strict comparison and passes under lax normalization.",
+  "steps": [
+    {
+      "args": ["--format", "json", "--expect-final", "{base}/end/", "{base}/r/0"],
+      "exit": 4,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"passed\": false", "\"normalization\": \"trailing-slash\""]
+    },
+    {
+      "args": ["--format", "json", "--lax", "--expect-final", "{base}/end/", "{base}/r/0"],
+      "exit": 0,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"kind\": \"expect-final\"", "\"passed\": true"]
+    }
+  ]
+}
+```
+
+```verify-case
+{
+  "id": "lax-http-https",
+  "summary": "An otherwise matching http/https mismatch fails strict comparison and passes under lax normalization.",
+  "steps": [
+    {
+      "args": ["--format", "json", "--expect-final", "{expectedHttps}/end", "{base}/end"],
+      "exit": 4,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"passed\": false", "\"normalization\": \"http-to-https\""]
+    },
+    {
+      "args": ["--format", "json", "--lax", "--expect-final", "{expectedHttps}/end", "{base}/end"],
+      "exit": 0,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"kind\": \"expect-final\"", "\"passed\": true"]
+    }
+  ]
+}
+```
+
+```verify-case
+{
+  "id": "lax-tracking-params",
+  "summary": "A tracking-parameter-only mismatch fails strict comparison and passes under lax normalization.",
+  "steps": [
+    {
+      "args": ["--format", "json", "--expect-final", "{base}/end?ok=1", "{base}/end?utm_source=dev&ok=1"],
+      "exit": 4,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"passed\": false", "\"normalization\": \"tracking-params\""]
+    },
+    {
+      "args": ["--format", "json", "--lax", "--expect-final", "{base}/end?ok=1", "{base}/end?utm_source=dev&ok=1"],
+      "exit": 0,
+      "stdoutJson": true,
+      "stdoutIncludes": ["\"kind\": \"expect-final\"", "\"passed\": true"]
+    }
+  ]
+}
+```
+
+```verify-case
+{
+  "id": "lax-requires-expect",
+  "summary": "The lax flag without a final-URL assertion is a usage error.",
+  "args": ["--lax", "{base}/r/0"],
+  "exit": 2,
+  "stderrIncludes": ["--lax requires --expect-final"]
+}
+```
 
 ## Gotchas
 
