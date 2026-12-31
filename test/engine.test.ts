@@ -10,54 +10,8 @@ import { analyzeTrace } from "../src/analyze.js";
 import { evaluateAssertions } from "../src/assertions.js";
 import { traceRedirects } from "../src/engine.js";
 import type { Trace } from "../src/model.js";
+import { fixtureCertificate, fixturePrivateKey } from "../scripts/fixture-certificate.mjs";
 
-const privateKey = `-----BEGIN PRIVATE KEY-----
-MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQDydZV6tnIP4QyB
-0u81+Hok3dyXrfpou/arxVzbbC+nt7JPwJjgmMNMesDpqMzlV+AAKmkrR+F6rHlW
-urSDdsb2QYCkHY4aQfwOcZhwswe5hM9fsYmwH6/eHIIrYNTBoOSvCM8P97beys4u
-5HRAu2ZbYgvVL2QPHV+umKVU8aL7kaV3q6jAuGvgTpn/zcPitrCa9Y+dbHmgQCHL
-a6goXk92Uy6N02atiuUVecqnFVR/ytp0Mw6HimJWB/fVLIHzzbTfPMkBeRx1gxFk
-aGnjDhyfja96iyv0dARy1GABYbFcM2EJPYTjkh3q0//HAGQIMTzFySARgyzLzjLS
-S1EQKH43AgMBAAECggEAA2mAz7swklhvvuxgHgmf3AcpR9/7Ba1OtK69Q0zbxAfG
-re7Y1+3rPBczW5za1IfVKOHWUA8dzuzaQLLo8zt6ylPN3FsA7HRGq7ddvO983Nec
-vLNSOKHOU+X7ApXexW84hXdH+E9B1uA4xzOQDt2N4ukkbHzs8txOQ+lCOzAZXWJY
-BzDRCZwA28qsMTZItJyYje6IlrXC9RK5XkbcfrV/yvwhxZhmWwmcczpphDiZ7oFE
-kImIaXXvxmWxwhe17inQeXB4Px8k4k0ZTVunXOTXuOM4VBB1RpgYGGdVhufXUV52
-pwcKLL8fR2kGh6QF+TdWuTTkW9cZmatUfqzArEaVDQKBgQD8WK8P97YuXCuS5VrU
-W/2X0fLnzqkFQG/x2AvZywUv7n6WibJeS+H1vTK21Z3kunjeA5Cydg54ZInbmF2B
-OxUT+zHB6wz5t22/KQ1wrhVWv02IzOpytpXMSoLbNwTf/1lszE44y6eQg7/FK0cZ
-bP/ozJ8EYMZhItE8hUz+/OL+OwKBgQD1+ED0Jy0FsuXwkbLFa6jsj6P/3hlXxUZw
-PCTi8MsXdTLlMy8642dnoaYo0iC1xXyoFgJiV9VycPzU/V2OCcIjeJzIMXzfFj5K
-ByEmhTb/vYPml6X1YD07xDg5TxqckREg35A63D17dnuVcAUeaBbWTl+MprN1QxW7
-Jl7mkNPUNQKBgQDJNW1hLgL1tEiKOJbT/QWXqLAmZYIfztPZ4oqQfnEEZwZIwkKX
-LapeZx2o62ualZUKcY1OvxOKq5/AmRz1jkagSArEtMcD1l6LrhApaKVbJe6Mxdeq
-4CtRWZg9cwFQGisTtVQptTlG4cZnULrAa0kiNwYUV5XWngx4VVGvf7T/QQKBgQCe
-2g5w3+AmvwvbWu0+rLHy3S2IMJLjaWd9Uopr+iDfbHRLK8xD1ttQRUh/Mn2nhvxj
-vZsakikqeKgAkgTal5jGub1fWP6RQNdHjeUt8Hi9n1JRGP04REgnkijRcjH4jYOn
-XFrUeKpIUxOrRiY4Jfchvonc10gs4f9l13kQpNX5RQKBgQCG299SSZFHv7AgHmdv
-wNfBVJA3AQstIpT8TugVz0zbA6IS1hIIE0YAJCqCYRqeVDZWF3J72n4FMCAX0wKt
-Jjss0WZSJeVpKLDI+iP6CBVEzf1tulS1Q1/EElyvqoyxDBUBge1eek7hbSlNiF/c
-PCgDYDaKjVx8j8zcEhsHzQS02Q==
------END PRIVATE KEY-----`;
-const certificate = `-----BEGIN CERTIFICATE-----
-MIIDCTCCAfGgAwIBAgIUUkl7btz4+zWLW2gWcygYGYl0WWMwDQYJKoZIhvcNAQEL
-BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MDgwMTE0MTIzMloXDTM2MDcy
-OTE0MTIzMlowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkqhkiG9w0BAQEF
-AAOCAQ8AMIIBCgKCAQEA8nWVerZyD+EMgdLvNfh6JN3cl636aLv2q8Vc22wvp7ey
-T8CY4JjDTHrA6ajM5VfgACppK0fheqx5Vrq0g3bG9kGApB2OGkH8DnGYcLMHuYTP
-X7GJsB+v3hyCK2DUwaDkrwjPD/e23srOLuR0QLtmW2IL1S9kDx1frpilVPGi+5Gl
-d6uowLhr4E6Z/83D4rawmvWPnWx5oEAhy2uoKF5PdlMujdNmrYrlFXnKpxVUf8ra
-dDMOh4piVgf31SyB88203zzJAXkcdYMRZGhp4w4cn42veosr9HQEctRgAWGxXDNh
-CT2E45Id6tP/xwBkCDE8xckgEYMsy84y0ktRECh+NwIDAQABo1MwUTAdBgNVHQ4E
-FgQUmrBVW9bUj2OfFsP15v+liRdaDXIwHwYDVR0jBBgwFoAUmrBVW9bUj2OfFsP1
-5v+liRdaDXIwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAxlxD
-sjnLjNodUJ+KMtUuWOlUwp0v7dNXt7SDlQCLScb4C5uF0I1dlnVCaLHzz4aHKFNJ
-dA1poMvMnX4SopeTaWDZN+cMMW8icw2RDq8NY9fDxtGCujyx4adPmO1BN4gOXNH3
-mwWohBNDh4r4pjHAIfq73JaH7fZ3Uz7dg4r4WEPnMj/2dHvRfJW4ZvB8tM2cwbcG
-dvqIiCmgM97gMGAcWgXT2xOcTMZ0UanphNxHnjiUR23jZyx/2QHUOXkOpMDmNy8V
-a15b62jUxgEV9dI68IJKolVBCrk2FYK6XANUwI6RVIr8ydDwADUFpGbQiaA02ljw
-8ArsrMbUy7WO6Wfhcw==
------END CERTIFICATE-----`;
 const servers: { close(callback: () => void): void }[] = [];
 const execFile = promisify(execFileCallback);
 
@@ -71,7 +25,7 @@ async function serve(handler: RequestListener, host = "127.0.0.1") {
 }
 
 async function serveHttps(handler: RequestListener) {
-  const server = createSecureServer({ key: privateKey, cert: certificate }, handler);
+  const server = createSecureServer({ key: fixturePrivateKey, cert: fixtureCertificate }, handler);
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
