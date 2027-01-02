@@ -41,7 +41,7 @@
   "devDependencies": {
     "@types/node": "26.6.12",
     "oxfmt": "0.16.0",
-    "oxlint": "0.16.0",
+    "oxlint": "1.100.0",
     "typescript": "5.8.3",
     "vitest": "5.1.2"
   },
