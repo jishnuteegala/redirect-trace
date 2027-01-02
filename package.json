@@ -39,7 +39,7 @@
     "check": "pnpm run lint && pnpm run format && pnpm run typecheck && pnpm run verify:docs && pnpm run build && pnpm run test && pnpm run verify:cli"
   },
   "devDependencies": {
-    "@types/node": "22.15.3",
+    "@types/node": "26.6.12",
     "oxfmt": "0.16.0",
     "oxlint": "0.16.0",
     "typescript": "5.8.3",
