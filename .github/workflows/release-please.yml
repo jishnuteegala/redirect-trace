@@ -30,7 +30,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -51,7 +51,7 @@ jobs:
         run: |
           case "$TAG" in v*) ;; *) exit 1 ;; esac
           test "$TAG" != "v"
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           ref: ${{ env.TAG }}
           fetch-depth: 0
@@ -64,7 +64,7 @@ jobs:
           git merge-base --is-ancestor "$TAG" origin/main
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
       - run: corepack enable
-      - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v4
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -72,7 +72,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - name: Compare with the CI build
-        uses: jishnuteegala/.github/actions/dist-manifest@50e7c2dbdb7f1430986ef67760fc9c790c9e4e31 # v1
+        uses: jishnuteegala/.github/actions/dist-manifest@97641b485224816df07950e5464e7d89ff3bd8df # v1
         with:
           mode: compare
       - name: Create reproducible distribution archive
