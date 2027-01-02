@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
@@ -651,10 +651,6 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const evidenceDir = resolve(
-    options.evidence ??
-      join(tmpdir(), "verify-redirect-trace", process.env.VERIFY_RUN_ID ?? `run-${Date.now()}`),
-  );
   const map = await loadVerificationMap();
   if (map.errors.length > 0) {
     for (const error of map.errors) console.error(`FAIL verification map: ${error}`);
@@ -686,7 +682,16 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  await mkdir(evidenceDir, { recursive: true });
+  let evidenceDir;
+  if (options.evidence !== undefined) {
+    evidenceDir = resolve(options.evidence);
+    await mkdir(evidenceDir, { recursive: true });
+  } else {
+    const runPrefix = process.env.VERIFY_RUN_ID
+      ? `verify-redirect-trace-${process.env.VERIFY_RUN_ID.replace(/[^A-Za-z0-9._-]/g, "-")}-`
+      : "verify-redirect-trace-";
+    evidenceDir = await mkdtemp(join(tmpdir(), runPrefix));
+  }
   const fixtures = [];
   const problems = [];
   let stepCount = 0;
