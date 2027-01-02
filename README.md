@@ -41,13 +41,13 @@ node --input-type=module -e 'import { readFileSync } from "node:fs"; const trace
 
 ## Exit-code contract v2
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Clean: the chain reached a terminal response with no flags. |
-| `1` | Flagged: the chain resolved, but one or more risks were found, including a terminal 4xx or 5xx response. |
-| `2` | Usage or environment failure: arguments or the URL are invalid, Node is unsupported, or the CLI could not start. |
-| `3` | Transport/request failure: timeout, connection error, the engine hop limit, a blocked private-address redirect, or a malformed redirect response (missing or invalid `Location`). |
-| `4` | Assertion failure: a supplied chain-shape expectation did not match. |
+| Code | Meaning                                                                                                                                                                           |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Clean: the chain reached a terminal response with no flags.                                                                                                                       |
+| `1`  | Flagged: the chain resolved, but one or more risks were found, including a terminal 4xx or 5xx response.                                                                          |
+| `2`  | Usage or environment failure: arguments or the URL are invalid, Node is unsupported, or the CLI could not start.                                                                  |
+| `3`  | Transport/request failure: timeout, connection error, the engine hop limit, a blocked private-address redirect, or a malformed redirect response (missing or invalid `Location`). |
+| `4`  | Assertion failure: a supplied chain-shape expectation did not match.                                                                                                              |
 
 On a mid-chain transport failure, redirect-trace still renders the partial trace and marks the failed hop.
 
@@ -95,40 +95,40 @@ Markdown and JSON are deterministic for the same captured trace: they omit timin
 
 ## Flags
 
-| Flag | Meaning |
-| --- | --- |
-| `loop` | A normalized URL repeats in the chain. |
-| `loop-ignoring-params` | A URL repeats after removing its query string; enabled with `--ignore-params-loop`. |
-| `https-downgrade` | A redirect moves from HTTPS to HTTP. |
-| `cross-origin` | Scheme, host, or port changes. |
-| `host-change` | Host changes between hops. |
-| `port-change` | Port changes between hops. |
-| `method-semantic-transition` | The selected initial method has notable redirect semantics for this status. |
-| `terminal-error-status` | The terminal response is 4xx or 5xx. |
-| `private-address-blocked` | A redirect target resolved to a loopback, private, link-local, or unspecified address and was not followed. |
+| Flag                         | Meaning                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `loop`                       | A normalized URL repeats in the chain.                                                                      |
+| `loop-ignoring-params`       | A URL repeats after removing its query string; enabled with `--ignore-params-loop`.                         |
+| `https-downgrade`            | A redirect moves from HTTPS to HTTP.                                                                        |
+| `cross-origin`               | Scheme, host, or port changes.                                                                              |
+| `host-change`                | Host changes between hops.                                                                                  |
+| `port-change`                | Port changes between hops.                                                                                  |
+| `method-semantic-transition` | The selected initial method has notable redirect semantics for this status.                                 |
+| `terminal-error-status`      | The terminal response is 4xx or 5xx.                                                                        |
+| `private-address-blocked`    | A redirect target resolved to a loopback, private, link-local, or unspecified address and was not followed. |
 
 Flags are observations for review, not assertions that a redirect is wrong.
 
 ## CLI reference
 
-| Flag | Default | Meaning |
-| --- | --- | --- |
-| `<url>` | required for a single trace | One `http` or `https` URL to trace. Omit when tracing batch input. |
-| `--method <M>` | `GET` | Method label for redirect-semantic analysis. Requests remain safe HEAD-then-GET with no body. |
-| `--format <fmt>` | `terminal` | `terminal`, `markdown`, or `json`. |
-| `--max-hops <n>` | `10` | When supplied, assert that the chain has at most `<n>` redirects; an exceeded assertion exits `4`. Without it, the engine follows at most 10 hops per trace and an exceeded limit exits `3`. |
-| `--expect-final <url>` | | Require an exact terminal HTTP(S) URL. |
-| `--expect-status <code>` | | Require the terminal integer HTTP status. |
-| `--lax` | off | Apply the three fixed opt-in normalisations to the expected final URL. |
-| `--timeout <ms>` | `10000` | Per-request timeout in milliseconds. |
-| `--show-secrets` | off | Show raw sensitive query values. |
-| `--allow-private` | off | Follow redirects into loopback, private, link-local, and unspecified addresses. A start host resolving only to private addresses already permits local tracing. |
-| `--ignore-params-loop` | off | Also detect repeated URLs with query strings removed. |
-| `--include-timing` | off | Include timing in Markdown/JSON; breaks deterministic output. |
-| `--input <file>` | | Batch input file; use `-` for stdin. Cannot be combined with a positional URL or `--expect-final`. |
-| `--concurrency <n>` | `4` | Positive number of simultaneous batch traces across distinct input hosts. Batch input only. |
-| `--help` | | Print usage, examples, and exit codes. |
-| `--version` | | Print the CLI version. |
+| Flag                     | Default                     | Meaning                                                                                                                                                                                      |
+| ------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<url>`                  | required for a single trace | One `http` or `https` URL to trace. Omit when tracing batch input.                                                                                                                           |
+| `--method <M>`           | `GET`                       | Method label for redirect-semantic analysis. Requests remain safe HEAD-then-GET with no body.                                                                                                |
+| `--format <fmt>`         | `terminal`                  | `terminal`, `markdown`, or `json`.                                                                                                                                                           |
+| `--max-hops <n>`         | `10`                        | When supplied, assert that the chain has at most `<n>` redirects; an exceeded assertion exits `4`. Without it, the engine follows at most 10 hops per trace and an exceeded limit exits `3`. |
+| `--expect-final <url>`   |                             | Require an exact terminal HTTP(S) URL.                                                                                                                                                       |
+| `--expect-status <code>` |                             | Require the terminal integer HTTP status.                                                                                                                                                    |
+| `--lax`                  | off                         | Apply the three fixed opt-in normalisations to the expected final URL.                                                                                                                       |
+| `--timeout <ms>`         | `10000`                     | Per-request timeout in milliseconds.                                                                                                                                                         |
+| `--show-secrets`         | off                         | Show raw sensitive query values.                                                                                                                                                             |
+| `--allow-private`        | off                         | Follow redirects into loopback, private, link-local, and unspecified addresses. A start host resolving only to private addresses already permits local tracing.                              |
+| `--ignore-params-loop`   | off                         | Also detect repeated URLs with query strings removed.                                                                                                                                        |
+| `--include-timing`       | off                         | Include timing in Markdown/JSON; breaks deterministic output.                                                                                                                                |
+| `--input <file>`         |                             | Batch input file; use `-` for stdin. Cannot be combined with a positional URL or `--expect-final`.                                                                                           |
+| `--concurrency <n>`      | `4`                         | Positive number of simultaneous batch traces across distinct input hosts. Batch input only.                                                                                                  |
+| `--help`                 |                             | Print usage, examples, and exit codes.                                                                                                                                                       |
+| `--version`              |                             | Print the CLI version.                                                                                                                                                                       |
 
 ## License
 
