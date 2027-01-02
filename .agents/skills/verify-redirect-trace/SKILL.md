@@ -115,20 +115,20 @@ Remove scratch input files created for ad hoc batch rows, but do not remove the 
 
 All paths are on a fixture origin:
 
-| Path | Behavior |
-| --- | --- |
-| `/r/<n>` | 302 to `/r/<n-1>`; `/r/0` lands on `/end`. `/r/2` yields 3 redirects then 200. |
-| `/end` | 200 `ok` (terminal). Any unmatched path also returns 200. |
-| `/terminal-error` | 500 terminal response (terminal-error-status flag). |
-| `/loop` | 302 to itself (loop detection). |
-| `/m/<301|302|303>` | That status redirect to `/end` (method-transition flags). |
-| `/no-location` | 302 with no `Location` (malformed redirect, exit 3). |
-| `/bad-location` | 302 with `Location: ht!tp://bad` (invalid target, exit 3). |
-| `/head-405` | HEAD gets 405, GET gets 302 to `/end` (proves HEAD->GET fallback). |
-| `/head-501` | HEAD gets 501, GET gets 302 to `/end` (proves HEAD->GET fallback). |
-| `/head-reset` | HEAD's socket is destroyed, GET gets 302 to `/end` (proves non-timeout transport fallback). |
-| `/head-hang` | HEAD never answers, GET gets 302 to `/end` (proves a timed-out HEAD is not retried). |
-| `/to/<port>/<path>` | 302 to `http://127.0.0.1:<port><path>` (cross-port/cross-origin flags). |
+| Path                | Behavior                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `/r/<n>`            | 302 to `/r/<n-1>`; `/r/0` lands on `/end`. `/r/2` yields 3 redirects then 200.              |
+| `/end`              | 200 `ok` (terminal). Any unmatched path also returns 200.                                   |
+| `/terminal-error`   | 500 terminal response (terminal-error-status flag).                                         |
+| `/loop`             | 302 to itself (loop detection).                                                             |
+| `/m/<301            | 302                                                                                         | 303>` | That status redirect to `/end` (method-transition flags). |
+| `/no-location`      | 302 with no `Location` (malformed redirect, exit 3).                                        |
+| `/bad-location`     | 302 with `Location: ht!tp://bad` (invalid target, exit 3).                                  |
+| `/head-405`         | HEAD gets 405, GET gets 302 to `/end` (proves HEAD->GET fallback).                          |
+| `/head-501`         | HEAD gets 501, GET gets 302 to `/end` (proves HEAD->GET fallback).                          |
+| `/head-reset`       | HEAD's socket is destroyed, GET gets 302 to `/end` (proves non-timeout transport fallback). |
+| `/head-hang`        | HEAD never answers, GET gets 302 to `/end` (proves a timed-out HEAD is not retried).        |
+| `/to/<port>/<path>` | 302 to `http://127.0.0.1:<port><path>` (cross-port/cross-origin flags).                     |
 
 Query strings on the start URL survive into rendered hops, so `?token=abc` exercises masking.
 

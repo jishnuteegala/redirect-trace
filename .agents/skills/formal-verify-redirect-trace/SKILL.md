@@ -23,8 +23,8 @@ Requires Node >= 22.18 (native TypeScript type-stripping; verified on v24). No i
 
 ## Coverage record
 
-| Covered | Functions | Notes |
-| --- | --- | --- |
+| Covered            | Functions                        | Notes                                     |
+| ------------------ | -------------------------------- | ----------------------------------------- |
 | `src/exit-code.ts` | `traceExitCode`, `batchExitCode` | the full precedence table and aggregation |
 
 **Sync commit:** `9b00ac5` (committed 2026-11-11; verified in sync on 2026-11-14). Move this forward only after re-running the check and confirming the contract describes the code at the new commit.
